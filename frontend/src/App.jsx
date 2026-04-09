@@ -5,40 +5,29 @@ import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
 import Movies from './pages/Movies'
 import Profile from './pages/Profile'
-import Navbar from './components/Navbar'
 
 function PrivateRoute({ children }) {
   const { user, loading } = useAuth()
-  if (loading) return <div className="loading">Loading...</div>
+  if (loading) return <div style={{ minHeight: '100vh', background: '#080c14' }} />
   return user ? children : <Navigate to="/login" />
 }
 
 function App() {
-  const { user } = useAuth()
-
   return (
-    <div className="app">
-      {user && <Navbar />}
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/" element={
-          <PrivateRoute>
-            <Dashboard />
-          </PrivateRoute>
-        } />
-        <Route path="/movies" element={
-          <PrivateRoute>
-            <Movies />
-          </PrivateRoute>
-        } />
-        <Route path="/profile" element={
-          <PrivateRoute>
-            <Profile />
-          </PrivateRoute>
-        } />
-      </Routes>
-    </div>
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/" element={<Navigate to="/dashboard" />} />
+      <Route path="/dashboard" element={
+        <PrivateRoute><Dashboard /></PrivateRoute>
+      } />
+      <Route path="/movies" element={
+        <PrivateRoute><Movies /></PrivateRoute>
+      } />
+      <Route path="/profile" element={
+        <PrivateRoute><Profile /></PrivateRoute>
+      } />
+    </Routes>
   )
 }
 

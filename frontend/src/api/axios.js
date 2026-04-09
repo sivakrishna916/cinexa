@@ -21,8 +21,8 @@ export const loginUser = (data) => NODE_API.post('/auth/login', data);
 export const getMe = () => NODE_API.get('/auth/me');
 
 // Movies
-export const getMovies = (page = 1, genre = '') =>
-  ML_API.get(`/movies/?page=${page}&genre=${genre}`);
+export const getMovies = (page = 1, genre = '', search = '') =>
+  ML_API.get(`/movies/?page=${page}&genre=${genre}&search=${search}&limit=18`);
 export const searchMovies = (query) =>
   ML_API.get(`/movies/search?q=${query}`);
 export const getMovie = (id) =>
@@ -30,9 +30,9 @@ export const getMovie = (id) =>
 
 // Ratings and Recommendations
 export const rateMovie = (data) =>
-  ML_API.post('/recommend/rate', data);
+  ML_API.post('/ratings', data);
 export const getRecommendations = (postgresId) =>
-  ML_API.get(`/recommend/recommendations/${postgresId}`);
+  ML_API.get(`/recommend/${postgresId}`);
 export const getUserRatings = (postgresId) =>
   ML_API.get(`/recommend/ratings/${postgresId}`);
 export const getTasteProfile = (postgresId) =>
