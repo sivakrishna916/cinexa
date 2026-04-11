@@ -1,15 +1,13 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
+import { getUserRatings, getTasteProfile } from "../api/axios";
 import { Link, useNavigate } from "react-router-dom";
-import mlAxios from "axios";
-
-const ML_BASE = import.meta.env.VITE_ML_API || "http://localhost:8000";
 
 function Stars({ rating }) {
   return (
     <span style={{ display: "inline-flex", gap: 1 }}>
-      {[1, 2, 3, 4, 5].map((s) => (
-        <span key={s} style={{ color: s <= rating ? "#f59e0b" : "rgba(255,255,255,0.12)", fontSize: 13 }}>★</span>
+      {[1,2,3,4,5].map((s) => (
+        <span key={s} style={{ color: s <= Math.round(rating) ? "#f59e0b" : "rgba(255,255,255,0.12)", fontSize: 13 }}>★</span>
       ))}
     </span>
   );
@@ -19,40 +17,39 @@ export default function Profile() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [ratings, setRatings] = useState([]);
-  const [stats, setStats] = useState({});
-  const [genreBreakdown, setGenreBreakdown] = useState({});
+  const [genreData, setGenreData] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const initials = user?.name?.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2) || "U";
 
   useEffect(() => {
-    if (!user) return;
-    const uid = user.postgresId || user.id;
+    if (!user?.postgresId) { setLoading(false); return; }
     Promise.all([
-      mlAxios.get(`${ML_BASE}/users/${uid}/ratings`).catch(() => ({ data: { ratings: [] } })),
-      mlAxios.get(`${ML_BASE}/users/${uid}/profile`).catch(() => ({ data: {} })),
-    ]).then(([rRes, pRes]) => {
+      getUserRatings(user.postgresId).catch(() => ({ data: { ratings: [] } })),
+      getTasteProfile(user.postgresId).catch(() => ({ data: { taste_profile: [] } })),
+    ]).then(([rRes, tRes]) => {
       const r = rRes.data.ratings || [];
       setRatings(r.sort((a, b) => b.rating - a.rating));
-      const p = pRes.data;
-      if (p.stats) setStats(p.stats);
-      if (p.genre_preferences) setGenreBreakdown(p.genre_preferences);
+      setGenreData((tRes.data.taste_profile || []).slice(0, 6));
     }).finally(() => setLoading(false));
   }, [user]);
 
-  const distribution = [5, 4, 3, 2, 1].map((star) => ({
-    star,
-    count: ratings.filter((r) => Math.round(r.rating) === star).length,
+  const avgRating = ratings.length > 0
+    ? (ratings.reduce((s, r) => s + r.rating, 0) / ratings.length).toFixed(1)
+    : "—";
+
+  const distribution = [5,4,3,2,1].map((star) => ({
+    star, count: ratings.filter((r) => Math.round(r.rating) === star).length,
   }));
   const maxDist = Math.max(...distribution.map((d) => d.count), 1);
+  const maxGenre = Math.max(...genreData.map((g) => g.count), 1);
+  const COLORS = ["#e50914","#f59e0b","#22c55e","#3b82f6","#8b5cf6","#ec4899"];
 
   return (
     <div className="app">
-      {/* Sidebar */}
       <aside className="sidebar">
         <div className="sidebar-logo">
-          <span className="logo-icon">▶</span>
-          <span className="logo-text">Cinexa</span>
+          <span className="logo-icon">▶</span><span className="logo-text">Cinexa</span>
         </div>
         <nav className="sidebar-nav">
           <Link to="/dashboard" className="nav-item"><span className="nav-icon">⊞</span> Dashboard</Link>
@@ -71,79 +68,58 @@ export default function Profile() {
         </div>
       </aside>
 
-      {/* Main */}
       <main className="main">
-        <header className="topbar">
-          <div className="topbar-title">My Profile</div>
-        </header>
+        <header className="topbar"><div className="topbar-title">My Profile</div></header>
 
         <div className="content">
           {/* Hero */}
-          <div className="profile-hero">
+          <div className="hero">
             <div className="hero-avatar">{initials}</div>
             <div className="hero-info">
               <h1 className="hero-name">{user?.name}</h1>
               <p className="hero-email">{user?.email}</p>
               {user?.favoriteGenres?.length > 0 && (
-                <div className="fav-genres">
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
                   {user.favoriteGenres.map((g) => (
-                    <span key={g} className="fav-genre-tag">{g}</span>
+                    <span key={g} style={{ fontSize: 11, padding: "3px 10px", borderRadius: 12, background: "rgba(229,9,20,0.1)", border: "1px solid rgba(229,9,20,0.2)", color: "#ff6b6b", fontWeight: 500 }}>{g}</span>
                   ))}
                 </div>
               )}
             </div>
             <div className="hero-stats">
-              <div className="hstat">
-                <span className="hstat-val">{stats.totalRatings || ratings.length}</span>
-                <span className="hstat-lbl">Rated</span>
-              </div>
-              <div className="hstat-divider" />
-              <div className="hstat">
-                <span className="hstat-val">{Number(stats.avgRating || 0).toFixed(1)}</span>
-                <span className="hstat-lbl">Avg ★</span>
-              </div>
-              <div className="hstat-divider" />
-              <div className="hstat">
-                <span className="hstat-val">{stats.topGenre || "—"}</span>
-                <span className="hstat-lbl">Top Genre</span>
-              </div>
+              <div className="hstat"><span className="hstat-val">{ratings.length}</span><span className="hstat-lbl">Rated</span></div>
+              <div className="hstat-div" />
+              <div className="hstat"><span className="hstat-val">{avgRating}</span><span className="hstat-lbl">Avg ★</span></div>
+              <div className="hstat-div" />
+              <div className="hstat"><span className="hstat-val">{genreData[0]?.genre || "—"}</span><span className="hstat-lbl">Top Genre</span></div>
             </div>
           </div>
 
           <div className="two-col">
-            {/* Rated movies list */}
+            {/* Ratings list */}
             <section className="panel">
-              <div className="panel-header">
+              <div className="panel-hdr">
                 <h2 className="panel-title">Rated Movies</h2>
-                <span className="panel-count">{ratings.length} total</span>
+                <span className="count-badge">{ratings.length} total</span>
               </div>
-
               {loading ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  {[...Array(6)].map((_, i) => <div key={i} className="skeleton-row" />)}
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {[...Array(5)].map((_, i) => <div key={i} className="skeleton-row" />)}
                 </div>
               ) : ratings.length === 0 ? (
-                <div className="empty-state">
-                  <div style={{ fontSize: 32 }}>🎬</div>
-                  <p>No ratings yet</p>
-                  <Link to="/movies" className="cta-btn">Browse Movies →</Link>
-                </div>
+                <div className="empty"><div style={{ fontSize: 30 }}>🎬</div><p>No ratings yet</p><Link to="/movies" className="cta">Browse Movies →</Link></div>
               ) : (
                 <div className="ratings-list">
                   {ratings.map((r, i) => (
                     <div key={r.movie_id || i} className="rating-row">
-                      <span className="rating-rank">#{i + 1}</span>
-                      <div className="rating-info">
+                      <span className="rating-rank">#{i+1}</span>
+                      <div style={{ flex: 1, overflow: "hidden" }}>
                         <span className="rating-title">{r.title || `Movie #${r.movie_id}`}</span>
-                        {r.genres && (
-                          <span className="rating-genre">
-                            {r.genres.split("|").slice(0, 2).join(" · ")}
-                          </span>
-                        )}
+                        {r.genres && <span className="rating-genre">{r.genres.split("|").slice(0,2).join(" · ")}</span>}
                       </div>
-                      <div className="rating-right">
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, flexShrink: 0 }}>
                         <Stars rating={Math.round(r.rating)} />
-                        <span className="rating-num">{Number(r.rating).toFixed(1)}</span>
+                        <span style={{ fontSize: 10, color: "rgba(255,255,255,0.3)" }}>{Number(r.rating).toFixed(1)}</span>
                       </div>
                     </div>
                   ))}
@@ -151,58 +127,41 @@ export default function Profile() {
               )}
             </section>
 
-            {/* Analytics panel */}
+            {/* Charts */}
             <aside>
-              {/* Rating distribution */}
-              <div className="panel" style={{ marginBottom: 14 }}>
-                <div className="panel-header">
-                  <h2 className="panel-title">Rating Distribution</h2>
-                </div>
-                <div className="dist-list">
+              <div className="panel" style={{ marginBottom: 12 }}>
+                <div className="panel-hdr"><h2 className="panel-title">Rating Distribution</h2></div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {distribution.map((d) => (
-                    <div key={d.star} className="dist-row">
-                      <span className="dist-star">{d.star}★</span>
-                      <div className="dist-track">
-                        <div
-                          className="dist-fill"
-                          style={{ width: `${(d.count / maxDist) * 100}%` }}
-                        />
+                    <div key={d.star} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span style={{ fontSize: 12, color: "#f59e0b", minWidth: 22, textAlign: "right" }}>{d.star}★</span>
+                      <div style={{ flex: 1, height: 6, background: "rgba(255,255,255,0.06)", borderRadius: 3, overflow: "hidden" }}>
+                        <div style={{ width: `${(d.count/maxDist)*100}%`, height: "100%", background: "#f59e0b", borderRadius: 3, transition: "width 0.7s ease" }} />
                       </div>
-                      <span className="dist-count">{d.count}</span>
+                      <span style={{ fontSize: 11, color: "rgba(255,255,255,0.3)", minWidth: 18, textAlign: "right" }}>{d.count}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Genre breakdown */}
-              {Object.keys(genreBreakdown).length > 0 && (
+              {genreData.length > 0 && (
                 <div className="panel">
-                  <div className="panel-header">
-                    <h2 className="panel-title">Genre Taste</h2>
-                  </div>
-                  <div className="genre-breakdown">
-                    {Object.entries(genreBreakdown)
-                      .sort((a, b) => b[1] - a[1])
-                      .slice(0, 6)
-                      .map(([g, v], i) => {
-                        const max = Math.max(...Object.values(genreBreakdown));
-                        const pct = Math.round((v / max) * 100);
-                        const colors = ["#e50914","#f59e0b","#22c55e","#3b82f6","#8b5cf6","#ec4899"];
-                        return (
-                          <div key={g} className="gb-row">
-                            <div className="gb-top">
-                              <span className="gb-name">{g}</span>
-                              <span className="gb-pct" style={{ color: colors[i % colors.length] }}>{pct}%</span>
-                            </div>
-                            <div className="gb-track">
-                              <div
-                                className="gb-fill"
-                                style={{ width: `${pct}%`, background: colors[i % colors.length] }}
-                              />
-                            </div>
+                  <div className="panel-hdr"><h2 className="panel-title">Genre Taste</h2></div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+                    {genreData.map(({ genre, count }, i) => {
+                      const pct = Math.round((count / maxGenre) * 100);
+                      return (
+                        <div key={genre}>
+                          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                            <span style={{ fontSize: 12, color: "rgba(255,255,255,0.55)" }}>{genre}</span>
+                            <span style={{ fontSize: 11, fontWeight: 700, color: COLORS[i % COLORS.length] }}>{pct}%</span>
                           </div>
-                        );
-                      })}
+                          <div style={{ height: 4, background: "rgba(255,255,255,0.07)", borderRadius: 2, overflow: "hidden" }}>
+                            <div style={{ width: `${pct}%`, height: "100%", background: COLORS[i % COLORS.length], borderRadius: 2, transition: "width 0.7s ease" }} />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -214,162 +173,61 @@ export default function Profile() {
       <style>{`
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         a { text-decoration: none; }
-        .app {
-          display: flex; min-height: 100vh;
-          background: #080c14;
-          font-family: 'DM Sans', 'Segoe UI', sans-serif; color: white;
-        }
-
-        /* Sidebar */
-        .sidebar {
-          width: 240px; flex-shrink: 0;
-          background: rgba(255,255,255,0.03);
-          border-right: 1px solid rgba(255,255,255,0.07);
-          display: flex; flex-direction: column;
-          padding: 24px 16px; position: sticky; top: 0; height: 100vh;
-        }
-        .sidebar-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 36px; padding: 0 8px; }
-        .logo-icon {
-          width: 32px; height: 32px; background: #e50914; border-radius: 9px;
-          display: flex; align-items: center; justify-content: center; font-size: 13px;
-        }
-        .logo-text { font-size: 20px; font-weight: 700; letter-spacing: -0.5px; }
-        .sidebar-nav { flex: 1; display: flex; flex-direction: column; gap: 4px; }
-        .nav-item {
-          display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px;
-          color: rgba(255,255,255,0.5); font-size: 14px; font-weight: 500; transition: all 0.18s;
-        }
+        .app { display: flex; min-height: 100vh; background: #080c14; font-family: 'DM Sans','Segoe UI',sans-serif; color: white; }
+        .sidebar { width: 230px; flex-shrink: 0; background: rgba(255,255,255,0.03); border-right: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; padding: 22px 14px; position: sticky; top: 0; height: 100vh; }
+        .sidebar-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 32px; padding: 0 6px; }
+        .logo-icon { width: 30px; height: 30px; background: #e50914; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+        .logo-text { font-size: 19px; font-weight: 700; letter-spacing: -0.5px; }
+        .sidebar-nav { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+        .nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 9px; color: rgba(255,255,255,0.45); font-size: 13.5px; font-weight: 500; transition: all 0.15s; }
         .nav-item:hover { background: rgba(255,255,255,0.06); color: white; }
         .nav-item.active { background: rgba(229,9,20,0.1); color: #ff6b6b; }
-        .nav-icon { font-size: 15px; }
-        .sidebar-footer { border-top: 1px solid rgba(255,255,255,0.07); padding-top: 16px; }
-        .user-pill { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-        .avatar {
-          width: 34px; height: 34px; border-radius: 50%;
-          background: rgba(229,9,20,0.2); border: 1px solid rgba(229,9,20,0.3);
-          display: flex; align-items: center; justify-content: center;
-          font-size: 12px; font-weight: 700; color: #ff6b6b; flex-shrink: 0;
-        }
+        .nav-icon { font-size: 14px; }
+        .sidebar-footer { border-top: 1px solid rgba(255,255,255,0.07); padding-top: 14px; }
+        .user-pill { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+        .avatar { width: 32px; height: 32px; border-radius: 50%; background: rgba(229,9,20,0.2); border: 1px solid rgba(229,9,20,0.3); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #ff6b6b; flex-shrink: 0; }
         .user-info { overflow: hidden; }
-        .user-name { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .user-email { display: block; font-size: 11px; color: rgba(255,255,255,0.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .logout-btn {
-          width: 100%; padding: 9px; border-radius: 9px;
-          background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
-          color: rgba(255,255,255,0.5); font-size: 13px; cursor: pointer; transition: all 0.18s; font-family: inherit;
-        }
+        .user-name { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .user-email { display: block; font-size: 10.5px; color: rgba(255,255,255,0.3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .logout-btn { width: 100%; padding: 8px; border-radius: 8px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); color: rgba(255,255,255,0.45); font-size: 12.5px; cursor: pointer; transition: all 0.15s; font-family: inherit; }
         .logout-btn:hover { background: rgba(229,9,20,0.1); color: #ff6b6b; border-color: rgba(229,9,20,0.2); }
-
-        /* Main */
         .main { flex: 1; min-width: 0; }
-        .topbar {
-          padding: 16px 28px; border-bottom: 1px solid rgba(255,255,255,0.06);
-          background: rgba(8,12,20,0.9); backdrop-filter: blur(12px);
-          position: sticky; top: 0; z-index: 10;
-        }
-        .topbar-title { font-size: 15px; font-weight: 600; }
-
-        .content { padding: 28px; }
-
-        /* Profile hero */
-        .profile-hero {
-          display: flex; align-items: center; gap: 20px;
-          background: rgba(255,255,255,0.03);
-          border: 1px solid rgba(255,255,255,0.07);
-          border-radius: 16px; padding: 24px 28px;
-          margin-bottom: 20px;
-        }
-        .hero-avatar {
-          width: 64px; height: 64px; border-radius: 50%;
-          background: rgba(229,9,20,0.2); border: 2px solid rgba(229,9,20,0.35);
-          display: flex; align-items: center; justify-content: center;
-          font-size: 22px; font-weight: 700; color: #ff6b6b; flex-shrink: 0;
-        }
+        .topbar { padding: 14px 26px; border-bottom: 1px solid rgba(255,255,255,0.06); background: rgba(8,12,20,0.9); backdrop-filter: blur(12px); position: sticky; top: 0; z-index: 10; }
+        .topbar-title { font-size: 14px; font-weight: 600; }
+        .content { padding: 24px 26px; }
+        .hero { display: flex; align-items: center; gap: 18px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 14px; padding: 22px 24px; margin-bottom: 18px; }
+        .hero-avatar { width: 60px; height: 60px; border-radius: 50%; background: rgba(229,9,20,0.2); border: 2px solid rgba(229,9,20,0.32); display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; color: #ff6b6b; flex-shrink: 0; }
         .hero-info { flex: 1; }
-        .hero-name { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
-        .hero-email { font-size: 13px; color: rgba(255,255,255,0.4); margin-bottom: 10px; }
-        .fav-genres { display: flex; gap: 6px; flex-wrap: wrap; }
-        .fav-genre-tag {
-          font-size: 11px; padding: 3px 10px; border-radius: 12px;
-          background: rgba(229,9,20,0.1); border: 1px solid rgba(229,9,20,0.2);
-          color: #ff6b6b; font-weight: 500;
-        }
-        .hero-stats {
-          display: flex; align-items: center; gap: 16px; flex-shrink: 0;
-        }
-        .hstat { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-        .hstat-val { font-size: 22px; font-weight: 700; }
-        .hstat-lbl { font-size: 11px; color: rgba(255,255,255,0.4); }
-        .hstat-divider { width: 1px; height: 40px; background: rgba(255,255,255,0.08); }
-
-        /* Layout */
-        .two-col { display: grid; grid-template-columns: 1fr 280px; gap: 14px; align-items: start; }
-
-        .panel {
-          background: rgba(255,255,255,0.03);
-          border: 1px solid rgba(255,255,255,0.07);
-          border-radius: 16px; padding: 20px;
-        }
-        .panel-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
-        .panel-title { font-size: 15px; font-weight: 700; }
-        .panel-count { font-size: 12px; color: rgba(255,255,255,0.35); margin-left: auto; }
-
-        /* Ratings list */
-        .ratings-list { display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow-y: auto; }
-        .ratings-list::-webkit-scrollbar { width: 4px; }
-        .ratings-list::-webkit-scrollbar-track { background: transparent; }
+        .hero-name { font-size: 19px; font-weight: 700; margin-bottom: 3px; }
+        .hero-email { font-size: 13px; color: rgba(255,255,255,0.38); }
+        .hero-stats { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+        .hstat { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+        .hstat-val { font-size: 20px; font-weight: 700; }
+        .hstat-lbl { font-size: 11px; color: rgba(255,255,255,0.38); }
+        .hstat-div { width: 1px; height: 36px; background: rgba(255,255,255,0.07); }
+        .two-col { display: grid; grid-template-columns: 1fr 260px; gap: 12px; align-items: start; }
+        .panel { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 14px; padding: 18px; }
+        .panel-hdr { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+        .panel-title { font-size: 14px; font-weight: 700; }
+        .count-badge { font-size: 11px; color: rgba(255,255,255,0.3); margin-left: auto; }
+        .ratings-list { display: flex; flex-direction: column; gap: 7px; max-height: 500px; overflow-y: auto; }
+        .ratings-list::-webkit-scrollbar { width: 3px; }
         .ratings-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 2px; }
-        .rating-row {
-          display: flex; align-items: center; gap: 12px;
-          padding: 11px 13px; border-radius: 10px;
-          background: rgba(255,255,255,0.03);
-          border: 1px solid rgba(255,255,255,0.06);
-          transition: background 0.18s;
-        }
+        .rating-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 9px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); transition: background 0.15s; }
         .rating-row:hover { background: rgba(255,255,255,0.05); }
-        .rating-rank { font-size: 11px; color: rgba(255,255,255,0.25); min-width: 26px; font-weight: 600; }
-        .rating-info { flex: 1; overflow: hidden; }
+        .rating-rank { font-size: 10px; color: rgba(255,255,255,0.22); min-width: 24px; font-weight: 600; }
         .rating-title { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .rating-genre { font-size: 11px; color: rgba(255,255,255,0.35); }
-        .rating-right { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0; }
-        .rating-num { font-size: 11px; color: rgba(255,255,255,0.4); }
-
-        /* Distribution */
-        .dist-list { display: flex; flex-direction: column; gap: 9px; }
-        .dist-row { display: flex; align-items: center; gap: 8px; }
-        .dist-star { font-size: 12px; color: #f59e0b; min-width: 22px; text-align: right; }
-        .dist-track { flex: 1; height: 6px; background: rgba(255,255,255,0.06); border-radius: 3px; overflow: hidden; }
-        .dist-fill { height: 100%; background: #f59e0b; border-radius: 3px; transition: width 0.7s ease; }
-        .dist-count { font-size: 11px; color: rgba(255,255,255,0.35); min-width: 20px; text-align: right; }
-
-        /* Genre breakdown */
-        .genre-breakdown { display: flex; flex-direction: column; gap: 12px; }
-        .gb-row { display: flex; flex-direction: column; gap: 5px; }
-        .gb-top { display: flex; justify-content: space-between; align-items: center; }
-        .gb-name { font-size: 12px; color: rgba(255,255,255,0.6); }
-        .gb-pct { font-size: 11px; font-weight: 700; }
-        .gb-track { height: 4px; background: rgba(255,255,255,0.07); border-radius: 2px; overflow: hidden; }
-        .gb-fill { height: 100%; border-radius: 2px; transition: width 0.7s ease; }
-
-        /* Skeleton */
-        .skeleton-row {
-          height: 52px; border-radius: 10px; background: rgba(255,255,255,0.05);
-          animation: pulse 1.4s ease-in-out infinite;
-        }
-        @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
-
-        .empty-state { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px; }
-        .empty-state p { font-size: 14px; color: rgba(255,255,255,0.4); }
-        .cta-btn {
-          padding: 10px 20px; background: #e50914; color: white;
-          border-radius: 10px; font-size: 13px; font-weight: 600;
-        }
-
-        @media (max-width: 900px) {
+        .rating-genre { display: block; font-size: 11px; color: rgba(255,255,255,0.32); }
+        .skeleton-row { height: 50px; border-radius: 9px; background: rgba(255,255,255,0.05); animation: pulse 1.4s ease-in-out infinite; }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.38} }
+        .empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 36px; }
+        .empty p { font-size: 13px; color: rgba(255,255,255,0.38); }
+        .cta { padding: 9px 18px; background: #e50914; color: white; border-radius: 9px; font-size: 13px; font-weight: 600; }
+        @media(max-width:860px) {
           .sidebar { display: none; }
           .two-col { grid-template-columns: 1fr; }
-          .profile-hero { flex-direction: column; text-align: center; }
-          .hero-info { align-items: center; display: flex; flex-direction: column; }
+          .hero { flex-direction: column; text-align: center; }
+          .hero-stats { justify-content: center; }
         }
       `}</style>
     </div>
