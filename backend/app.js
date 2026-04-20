@@ -5,7 +5,13 @@ const connectDB = require('./config/db');
 dotenv.config();
 connectDB();
 const app = express();
-app.use(cors());
+app.use(cors({
+  origin: [
+    'http://localhost:5173',
+    'http://localhost:5174',
+    'https://cinexa-hzsy82h16-sivakrishna916s-projects.vercel.app'
+  ]
+}));
 app.use(express.json());
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/user', require('./routes/user'));

@@ -46,7 +46,18 @@ def insert_movies(movies_df):
     cur.close()
     conn.close()
     print(f"Movies inserted: {count} ✅")
-
+def insert_ratings(ratings_df):
+    conn = psycopg2.connect(POSTGRES_URL)
+    cur = conn.cursor()
+    for _, row in ratings_df.iterrows():
+        cur.execute(
+            "INSERT INTO ratings (user_id, movie_id, rating) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+            (int(row['userId']), int(row['movieId']), float(row['rating']))
+        )
+    conn.commit()
+    cur.close()
+    conn.close()
+    print("Ratings inserted ✅")
 if __name__ == "__main__":
     print("Starting data preprocessing...")
     movies_df, ratings_df = load_data()
